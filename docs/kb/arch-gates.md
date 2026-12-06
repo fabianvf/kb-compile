@@ -136,6 +136,28 @@ covering a directory is attested whole, so `kb compiled arch-x` after reading
 two of its five changed files is precisely wrong about a smaller thing rather
 than vaguely wrong about a big one. That is the honest cost of the grain.
 
+**The commit hook judges the repository the commit targets, not the
+session's.** It used to `cd "$CLAUDE_PROJECT_DIR"` and run `kb fresh` there,
+so a commit from a git worktree was refused over a different checkout: in
+practice another session's uncommitted edits, or a main checkout far behind
+origin. Meanwhile `git -C <dir> commit` skipped the gate entirely, because the
+old test was the substring `git commit`, and that became the known way round
+the first bug. The target now comes from the command, from the last `cd`
+before the commit or from `git -C`, resolved against the payload's `cwd`.
+Every way the parser can fail makes it judge more: an unparseable segment
+mentioning `commit` judges both the project dir and the shell's dir, and if no
+commit parses at all, the old `git commit` substring test still applies
+against both. Heredoc bodies are skipped up to their terminator, because a
+commit message's apostrophe would otherwise read as an unbalanced quote.
+`KB_COMPILE_OK=1` is honoured only as a prefix on that commit's own command.
+The hook's environment never carries what the agent typed, so before this the
+hatch the deny message advertises could not work from Claude at all.
+`cmd/kb/hook_test.go` runs it under `/bin/bash`, which is 3.2 on macOS.
+
+What it still judges is the working TREE, not the staged commit. An unrelated
+unstaged edit in the target checkout still blocks it. Judging the index would
+mean `kb fresh` and the graph pass reading blobs instead of files.
+
 **A gate that cannot run must say so, not stand down.** The commit hook
 tests for its config FIRST, and everything after that point is a broken
 install rather than a reason to exit quietly: past the config test the repo

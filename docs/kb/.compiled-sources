@@ -10,7 +10,7 @@ file hooks/kb-context.sh
 sha256 6458a595a39f1e9a643d9d1c5770ac6f4ee31d6a74225e630641b9d3e1395552
 end hooks/kb-context.sh
 file hooks/kb-fresh-gate.sh
-sha256 e817a4fa28710d6755fce50ee2b0450cd6fdb1048aa0874173e29d51c22a175a
+sha256 b8f47ca8b47a59d55ab07287b070a330b71c15aebeda7e6e2a9315578a91ba21
 end hooks/kb-fresh-gate.sh
 file internal/config/config.go
 sha256 f6fd22d389dc6c7c519d4c36118eac0f94f49a04ed4b77c49330bb605f6c4dc2
