@@ -200,6 +200,16 @@ Detection is shared with the manifest and matches every marker, because
 half-resolving by hand and leaving the tail behind is the usual way to arrive
 here.
 
+**`fresh_ignore` blanks text before hashing; it never drops a file.**
+`config.FreshNormalizer` blanks each pattern's capturing groups (the whole
+match without groups), line by line, and `kb.FreshnessNormalized` hashes the
+result. With no `fresh_ignore` the normalizer is nil and the bytes hashed are
+exactly the file's, so no existing manifest changes meaning. A file is fresh
+if EITHER its normalized or its raw hash is recorded: the raw one is the
+upgrade path for manifests written before the key was set, and accepting it
+cannot pass unreviewed content, because a raw match means the bytes are the
+reviewed ones.
+
 **The freshness manifest is never regenerated automatically.** Not by a hook,
 not by CI, not bundled into another target. It records a judgement, and a
 judgement regenerated on its own asserts nothing. `hooks/kb-fresh-gate.sh`

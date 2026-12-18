@@ -1,7 +1,7 @@
 # kb-compile freshness manifest. Written by `kb compiled`.
 # Per KB-owned file: the sha256 of the content last reviewed.
 file cmd/kb/main.go
-sha256 202328b72f2766900c681bfcf3c9caa3998d99a470b844d0361ee4e418f5a7de
+sha256 8c4d687a8e19590a12068b290529410bd593ea618b0ef5a3fee25b0cd0ef6ea6
 end cmd/kb/main.go
 file hooks/hooks.json
 sha256 36909d71f80cd590cdd27444b975173554051de77fa8d97417caee920967228b
@@ -13,7 +13,7 @@ file hooks/kb-fresh-gate.sh
 sha256 b8f47ca8b47a59d55ab07287b070a330b71c15aebeda7e6e2a9315578a91ba21
 end hooks/kb-fresh-gate.sh
 file internal/config/config.go
-sha256 f6fd22d389dc6c7c519d4c36118eac0f94f49a04ed4b77c49330bb605f6c4dc2
+sha256 e5238536ca57709b76321596b85396839f911770abd7d1a4cab26e9c5c75450e
 end internal/config/config.go
 file internal/imports/imports.go
 sha256 84ec32d608e6b38464d7dcac8bdad7ea03236020484e14471d119aea8fd8cf1a
@@ -49,7 +49,7 @@ file internal/kb/eval.go
 sha256 1055f875c5cf3fe56ee1a4af827bfa66dc275fbcc6a994bcba7dd1bc80f25722
 end internal/kb/eval.go
 file internal/kb/fresh.go
-sha256 24c0e842ada5e18f6d78be0f5050c32b7b22b38fbccc7c8a52d0f3fb70a99e33
+sha256 bce7abbcdc5ef3bfa948ab8fac10322c4289c3b590d430732ca217f3a72d194f
 end internal/kb/fresh.go
 file internal/kb/install.go
 sha256 cf809362d5a119acd872f99505e01aa5237ed9aa36a477c0d94325672ad0e49a

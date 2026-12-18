@@ -329,6 +329,27 @@ file is fresh when any recorded hash matches its content, so keeping both can
 make a file stale but never pass one nobody reviewed. A `.compiled-sources.json`
 from older builds is still read, and the next `kb compiled` replaces it.
 
+**`fresh_ignore` narrows what counts as a change, never what is owned.** A
+list of `{pattern, reason}` in `.kb/config.yaml`. Each pattern is matched line
+by line, and its capturing groups (the whole match, if it has none) are blanked
+before the file is hashed, so a change confined to that text is not a change.
+It exists for a bot that bumps versions inside KB-owned files - Renovate
+editing `image:` tags in Kubernetes manifests - where the version is not what
+the articles document and the bot cannot attest a review. Capture only the
+version, so a different image name still trips the gate:
+
+```yaml
+fresh_ignore:
+  - pattern: '^\s*-?\s*image:\s*["'']?(?:[^\s"''@]+/)?[^\s"''/:@]+([:@][^\s"'']+)'
+    reason: Renovate bumps image tags; articles do not document versions
+```
+
+Recorded hashes are of the normalized content from then on. Adding the key to
+an existing repo does not make anything stale: a file is also fresh when its
+raw hash is recorded, so content reviewed before the change still passes. A
+tag bump to such a file does read as changed until the next `kb compiled`
+records its normalized hash, so run one while `kb fresh` is green.
+
 **What it cannot do:** tell whether the compile was any good. `kb compiled`
 with no reading is indistinguishable from a careful pass. The gate buys you
 "somebody was made to look at the right files", not "the article is correct".

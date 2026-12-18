@@ -77,6 +77,17 @@ type Config struct {
 	// committed; set it explicitly to override rather than extend.
 	ExcludeDirs []string `json:"exclude_dirs"`
 
+	// FreshIgnore lists line patterns `kb fresh` ignores when it decides
+	// whether an owned file has changed since it was reviewed. For a repo
+	// where a bot bumps version strings in KB-owned files (Renovate editing
+	// `image:` tags in manifests) and the version is not what the articles
+	// document. Each pattern is matched line by line; every capturing group's
+	// text is blanked before hashing, or the whole match if it has no group.
+	// Capture only the version, so a changed NAME is still a change. Each
+	// entry needs a reason, like not_repo_paths: an exemption from the gate
+	// with no recorded reason is indistinguishable from a mistake.
+	FreshIgnore []FreshIgnore `json:"fresh_ignore"`
+
 	// TestRules decides what counts as a test file. Shared by the ratchet's
 	// scope rule and the test-link builder, so "is a test" means one thing.
 	TestRules TestRules `json:"test_rules"`
@@ -189,6 +200,69 @@ type Adapter struct {
 
 // Re returns the compiled pattern.
 func (a *Adapter) Re() *regexp.Regexp { return a.re }
+
+// FreshIgnore is one fresh_ignore entry.
+type FreshIgnore struct {
+	Pattern string `json:"pattern"`
+	Reason  string `json:"reason"`
+
+	re *regexp.Regexp
+}
+
+// FreshNormalizer returns the function `kb fresh` applies to a file's content
+// before hashing it, or nil when fresh_ignore is empty, so a repo that does
+// not use it hashes exactly the bytes it always did.
+func (c *Config) FreshNormalizer() func([]byte) []byte {
+	if len(c.FreshIgnore) == 0 {
+		return nil
+	}
+	rules := c.FreshIgnore
+	return func(data []byte) []byte {
+		lines := strings.SplitAfter(string(data), "\n")
+		for i, line := range lines {
+			for _, r := range rules {
+				line = blankMatches(r.re, line)
+			}
+			lines[i] = line
+		}
+		return []byte(strings.Join(lines, ""))
+	}
+}
+
+// blankMatches removes every capturing group's text from each match of re in
+// line, or the whole match when re has no groups.
+func blankMatches(re *regexp.Regexp, line string) string {
+	matches := re.FindAllStringSubmatchIndex(line, -1)
+	if matches == nil {
+		return line
+	}
+	var spans [][2]int
+	for _, m := range matches {
+		if re.NumSubexp() == 0 {
+			spans = append(spans, [2]int{m[0], m[1]})
+			continue
+		}
+		for g := 1; g <= re.NumSubexp(); g++ {
+			if m[2*g] >= 0 {
+				spans = append(spans, [2]int{m[2*g], m[2*g+1]})
+			}
+		}
+	}
+	var b strings.Builder
+	at := 0
+	for _, sp := range spans {
+		if sp[0] < at { // nested or overlapping groups: already blanked
+			if sp[1] > at {
+				at = sp[1]
+			}
+			continue
+		}
+		b.WriteString(line[at:sp[0]])
+		at = sp[1]
+	}
+	b.WriteString(line[at:])
+	return b.String()
+}
 
 // StemRule strips a language's test marker to recover the production stem.
 // Exactly one of Suffix, or Prefix+Ext, or Pattern is set.
@@ -410,6 +484,19 @@ func (c *Config) finalize() error {
 				"entries are matched against whole path segments, so write "+
 				"`vendor`, not `vendor/` or `**/vendor/**`", d)
 		}
+	}
+	for i := range c.FreshIgnore {
+		f := &c.FreshIgnore[i]
+		if strings.TrimSpace(f.Reason) == "" {
+			return fmt.Errorf("fresh_ignore[%q] has no reason. It exempts "+
+				"matching text from the freshness gate, and an exemption "+
+				"without a reason is indistinguishable from a mistake", f.Pattern)
+		}
+		re, err := regexp.Compile(f.Pattern)
+		if err != nil {
+			return fmt.Errorf("fresh_ignore[%q]: %v", f.Pattern, err)
+		}
+		f.re = re
 	}
 	for k, v := range c.NotRepoPaths {
 		if strings.TrimSpace(v) == "" {

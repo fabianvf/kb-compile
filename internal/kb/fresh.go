@@ -134,6 +134,20 @@ type Stale struct {
 // KB-owned source file. ownership comes from the graph pass, so the two
 // checkers cannot disagree about what the KB owns.
 func Freshness(manifestPath string, ownership map[string][]string) ([]Stale, map[string]string, error) {
+	return FreshnessNormalized(manifestPath, ownership, nil)
+}
+
+// FreshnessNormalized is Freshness with fresh_ignore applied: normalize
+// rewrites a file's content before it is hashed (config.FreshNormalizer), so
+// a change confined to ignored text is not a change. The hash returned in
+// current, and so the one `kb compiled` records, is the normalized one.
+//
+// A file is also fresh when its RAW hash is recorded. That is the upgrade
+// path: a manifest written before fresh_ignore was configured holds raw
+// hashes, and without this every owned file would read as changed the moment
+// the patterns were added, although not one byte of them had moved. The
+// first `kb compiled` afterwards records the normalized hash.
+func FreshnessNormalized(manifestPath string, ownership map[string][]string, normalize func([]byte) []byte) ([]Stale, map[string]string, error) {
 	recorded, err := ReadManifest(manifestPath)
 	missing := errors.Is(err, ErrNoManifest)
 	if err != nil && !missing {
@@ -164,13 +178,18 @@ func Freshness(manifestPath string, ownership map[string][]string) ([]Stale, map
 		}
 		sum := sha256.Sum256(data)
 		h := hex.EncodeToString(sum[:])
+		raw := h
+		if normalize != nil {
+			sum = sha256.Sum256(normalize(data))
+			h = hex.EncodeToString(sum[:])
+		}
 		current[p] = h
 
 		prev, seen := recorded[p]
 		switch {
 		case !seen:
 			stale = append(stale, Stale{p, ownership[p], "new"})
-		case !slices.Contains(prev, h):
+		case !slices.Contains(prev, h) && !slices.Contains(prev, raw):
 			stale = append(stale, Stale{p, ownership[p], "changed"})
 		}
 	}

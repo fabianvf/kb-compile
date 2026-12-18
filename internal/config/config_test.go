@@ -147,3 +147,61 @@ func TestExcludeDirsRejectsTheSubstringSpelling(t *testing.T) {
 		}
 	}
 }
+
+// TestFreshIgnore pins fresh_ignore: capturing groups are blanked, a pattern
+// without groups blanks its whole match, and every entry needs a reason.
+func TestFreshIgnore(t *testing.T) {
+	load := func(body string) (*Config, error) {
+		p := filepath.Join(t.TempDir(), "c.yaml")
+		if err := os.WriteFile(p, []byte("prod_roots: [src]\nprod_extensions: [.yaml]\n"+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Load(p)
+	}
+
+	cfg, err := load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FreshNormalizer() != nil {
+		t.Fatal("no fresh_ignore must mean no normalizer, so hashes are unchanged for every repo not using it")
+	}
+
+	cfg, err = load(`fresh_ignore:
+  - pattern: '^\s*-?\s*image:\s*["'']?(?:[^\s"''@]+/)?[^\s"''/:@]+([:@][^\s"'']+)'
+    reason: Renovate bumps image tags
+  - pattern: '^\s*newTag:\s*(\S+)'
+    reason: Renovate bumps kustomize tags
+  - pattern: 'TODO'
+    reason: whole-match form
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	norm := cfg.FreshNormalizer()
+	for in, want := range map[string]string{
+		"        image: jellyfin/jellyfin:12.4\n":            "        image: jellyfin/jellyfin\n",
+		"  - image: mariadb:11.3":                            "  - image: mariadb",
+		"image: ghcr.io/fabianvf/shim:v0.7.8@sha256:9c1d\n":  "image: ghcr.io/fabianvf/shim\n",
+		"image: localhost:5000/team/app:1.0\n":               "image: localhost:5000/team/app\n",
+		"image: \"docker.io/library/python:3.14.10-slim\"\n": "image: \"docker.io/library/python\"\n",
+		"    newTag: 2026.12.06-3\n":                         "    newTag: \n",
+		"name: jellyfin\n":                                   "name: jellyfin\n",
+		"# TODO later\n":                                     "#  later\n",
+	} {
+		if got := string(norm([]byte(in))); got != want {
+			t.Errorf("normalize(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// A changed image NAME must still be a change.
+	if string(norm([]byte("image: a/b:1\n"))) == string(norm([]byte("image: a/c:1\n"))) {
+		t.Error("a different image name normalized to the same text")
+	}
+
+	if _, err := load("fresh_ignore:\n  - pattern: 'x(y)'\n"); err == nil || !strings.Contains(err.Error(), "reason") {
+		t.Errorf("an entry with no reason was accepted: %v", err)
+	}
+	if _, err := load("fresh_ignore:\n  - pattern: '('\n    reason: broken\n"); err == nil || !strings.Contains(err.Error(), "fresh_ignore") {
+		t.Errorf("an invalid pattern was accepted, or the error does not name the field: %v", err)
+	}
+}

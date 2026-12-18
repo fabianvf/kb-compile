@@ -711,7 +711,7 @@ func main() {
 				len(untracked), briefly(untracked))
 		}
 		owned := c.OwnedForFreshness(ownership)
-		stale, current, err := kb.Freshness(cfg.ManifestPath(), owned)
+		stale, current, err := kb.FreshnessNormalized(cfg.ManifestPath(), owned, cfg.FreshNormalizer())
 		if err != nil && !errors.Is(err, kb.ErrNoManifest) {
 			die("%v", err)
 		}
@@ -839,7 +839,7 @@ func main() {
 }
 
 func runFresh(cfg *config.Config, ownership map[string][]string, unclaimed []string) {
-	stale, _, err := kb.Freshness(cfg.ManifestPath(), ownership)
+	stale, _, err := kb.FreshnessNormalized(cfg.ManifestPath(), ownership, cfg.FreshNormalizer())
 
 	// Printed on every path that returns a verdict, the OK one included. A
 	// fresh KB plus unclaimed untracked code is precisely the silent state:

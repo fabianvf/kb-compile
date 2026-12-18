@@ -152,8 +152,8 @@ hashes the executable rather than the tree, so a plain `go build` gets the same
 guarantee as a scripted one. A tagged build gets no suffix: `kb-init` tells
 teams to pin a version, and appending bytes to one would break that.
 
-**Every allowlist entry requires a written reason.** `not_repo_paths` and
-`generated_paths` reject empty values. An entry without a reason is
+**Every allowlist entry requires a written reason.** `not_repo_paths`,
+`generated_paths` and `fresh_ignore` reject empty values. An entry without a reason is
 indistinguishable from a mistake, and this is the argument that decided YAML
 over JSON: the reason needs somewhere to live.
 

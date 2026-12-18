@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -182,4 +184,63 @@ func hashFile(t *testing.T, p string) (string, error) {
 	t.Helper()
 	_, current, err := Freshness(filepath.Join(t.TempDir(), "none"), map[string][]string{p: {"x"}})
 	return current[p], err
+}
+
+// TestFreshIgnoreKeepsTagBumpsFresh pins the gate side of fresh_ignore: once
+// the normalized hash is recorded, a change confined to ignored text is fresh
+// and any other change is not; and a manifest written before fresh_ignore was
+// configured (raw hashes) still passes for an unchanged file.
+func TestFreshIgnoreKeepsTagBumpsFresh(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "deploy.yaml")
+	manifest := filepath.Join(dir, ".compiled-sources")
+	own := map[string][]string{src: {"arch-x"}}
+	// The tag after the last colon, as a capture.
+	re := regexp.MustCompile(`image:\s*\S+?:(\S+)$`)
+	norm := func(b []byte) []byte {
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			if m := re.FindStringSubmatchIndex(l); m != nil {
+				lines[i] = l[:m[2]] + l[m[3]:]
+			}
+		}
+		return []byte(strings.Join(lines, "\n"))
+	}
+	write := func(s string) {
+		if err := os.WriteFile(src, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Upgrade path: a raw hash recorded before fresh_ignore existed.
+	write("image: app:1.0\n")
+	_, rawCur, _ := Freshness(manifest, own)
+	if err := WriteManifest(manifest, rawCur); err != nil {
+		t.Fatal(err)
+	}
+	stale, cur, err := FreshnessNormalized(manifest, own, norm)
+	if err != nil || len(stale) != 0 {
+		t.Fatalf("an unchanged file read as stale after fresh_ignore was configured: %v %v", stale, err)
+	}
+	if cur[src] == rawCur[src] {
+		t.Fatal("current must carry the normalized hash, so `kb compiled` records it")
+	}
+
+	// Record the normalized hash, as `kb compiled` would.
+	if err := WriteManifest(manifest, cur); err != nil {
+		t.Fatal(err)
+	}
+	write("image: app:2.0\n")
+	if stale, _, err := FreshnessNormalized(manifest, own, norm); err != nil || len(stale) != 0 {
+		t.Fatalf("a tag-only bump read as stale: %v %v", stale, err)
+	}
+	write("image: other:2.0\n")
+	if stale, _, err := FreshnessNormalized(manifest, own, norm); err != nil || len(stale) != 1 {
+		t.Fatalf("a changed image name passed the gate: %v %v", stale, err)
+	}
+	// Without the normalizer the same tag bump is a change, as before.
+	write("image: app:2.0\n")
+	if stale, _, err := Freshness(manifest, own); err != nil || len(stale) != 1 {
+		t.Fatalf("without fresh_ignore a tag bump must be stale: %v %v", stale, err)
+	}
 }
